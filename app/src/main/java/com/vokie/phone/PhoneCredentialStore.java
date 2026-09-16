@@ -19,6 +19,7 @@ final class PhoneCredentialStore {
     private static final String PREFS = "vokie_phone_credentials_v2";
     private static final String SELECTED_INSTANCE = "selected_instance";
     private static final String RECORDING_MODE = "recording_mode";
+    private static final String TRANSPORT_MODE = "transport_mode";
     private static final String LAST_INSTANCE = "last_instance";
     private static final String LAST_HOSTS = "last_hosts";
     private static final String LAST_PORT = "last_port";
@@ -134,6 +135,17 @@ final class PhoneCredentialStore {
 
     void setRecordingMode(String mode) {
         preferences.edit().putString(RECORDING_MODE, mode).apply();
+    }
+
+    /** 连接方式：wifi（默认）或 ble。 */
+    String getTransportMode() {
+        String mode = preferences.getString(TRANSPORT_MODE, "wifi");
+        return "ble".equals(mode) ? "ble" : "wifi";
+    }
+
+    void setTransportMode(String mode) {
+        preferences.edit().putString(TRANSPORT_MODE, "ble".equals(mode) ? "ble" : "wifi")
+                .apply();
     }
 
     private SecretKey getOrCreateKey() throws Exception {

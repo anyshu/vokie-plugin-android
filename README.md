@@ -48,6 +48,16 @@ the phone TCP server, QR pairing invite, authentication, recording-mode
 mapping, and PCM forwarding. The Android app protocol remains unchanged. This
 Plugin currently supports Wi-Fi only; BLE is outside its scope.
 
+The Android app itself now ships two connection channels, selectable from the
+in-app menu ("连接方式"): Wi-Fi (QR pairing / mDNS, unchanged) and
+**Bluetooth** (the app acts as a BLE GATT Peripheral and the PC scans and
+connects as Central). The BLE channel reuses the same v2 SAS pairing
+(ECDH P-256 + 6-digit code + device token, shared credential store), sends
+audio as IMA ADPCM (166 bytes / 20 ms), and never touches system Bluetooth
+pairing. See the PC-side design doc
+`docs/superpowers/specs/2026-09-16-phone-ble-central-design.md` in the
+Vokie PC repository for the protocol details.
+
 This is an officially supported Vokie integration: Vokie provides the Plugin
 runtime, lifecycle, session protocol, audio pipeline, and UI bridge required by
 this project. The phone-specific implementation remains in this repository so

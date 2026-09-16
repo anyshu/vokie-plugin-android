@@ -10,11 +10,13 @@ final class PhoneProtocol {
     static final int AUDIO_HEADER_BYTES = 16;
     private static final short AUDIO_MAGIC = (short) 0x5041;
 
-    static byte[] config(String platform) {
+    /** BLE config 特征内容：声明设备能力，codec 由传输层决定（BLE 用 adpcm）。 */
+    static byte[] config(String platform, String codec, String appVersion) {
         String json = "{\"v\":1,\"device\":\"vokie-phone\",\"platform\":\"" +
-                platform + "\",\"appVersion\":\"0.1.0\",\"audio\":{" +
-                "\"codec\":\"pcm16\",\"sampleRate\":16000,\"channels\":1," +
-                "\"frameMs\":20}}";
+                platform + "\",\"appVersion\":\"" +
+                (appVersion == null || appVersion.isEmpty() ? "0" : appVersion) +
+                "\",\"audio\":{\"codec\":\"" + codec +
+                "\",\"sampleRate\":16000,\"channels\":1,\"frameMs\":20}}";
         return json.getBytes(StandardCharsets.UTF_8);
     }
 
@@ -28,6 +30,11 @@ final class PhoneProtocol {
         return json("{\"v\":1,\"type\":\"ptt_up\",\"sessionId\":" +
                 unsigned(sessionId) + ",\"seq\":" + unsigned(sequence) +
                 ",\"finalSequence\":" + unsigned(finalSequence) + "}");
+    }
+
+    /** 连接态 keepalive：维持 central 的连接间隔，避免 PTT 突发撞上冷链路。 */
+    static byte[] ping() {
+        return json("{\"v\":1,\"type\":\"ping\"}");
     }
 
     static byte[] sendEnter(long sequence) {

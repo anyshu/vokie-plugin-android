@@ -75,6 +75,25 @@ final class VokieBlePeripheral {
             advertiseHandler.postDelayed(this, RE_ADVERTISE_INTERVAL_MS);
         }
     };
+
+    /**
+     * legacy 可连接广播被 central 连接消费后，多数 ROM 不会自动恢复广播；
+     * 断开（含握手看门狗驱逐）后尽快重建 Server + 广播，让 PC 重连不用
+     * 等 90s 兜底看门狗。与看门狗同一套已验证的重建路径；delay 窗口内
+     * 若已有新 central 接入则跳过，避免打断正常连接。
+     */
+    private void restartServerSoon(long delayMs) {
+        advertiseHandler.postDelayed(() -> {
+            if (central == null && server != null) {
+                Log.i("VokieBlePeripheral", "BLE restart after central disconnect");
+                stop();
+                advertiseHandler.postDelayed(() -> {
+                    if (server == null && central == null) start();
+                }, 250);
+            }
+        }, delayMs);
+    }
+
     private BluetoothGattServer server;
     private BluetoothLeAdvertiser advertiser;
     private BluetoothDevice central;
@@ -400,6 +419,9 @@ final class VokieBlePeripheral {
                 }
                 listener.onCentralDisconnected(device);
                 listener.onState("等待电脑连接", advertiser != null);
+                // 广播已被连接消费且不会自动恢复：尽快重建，让 PC 能立即重连
+                // （否则要等 90s 兜底看门狗）。
+                restartServerSoon(1_000);
             }
         }
 

@@ -103,7 +103,7 @@ public final class PhoneRecordingService extends Service {
         Notification.Builder builder = new Notification.Builder(this, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_btn_speak_now)
                 .setContentTitle("Vokie 正在录音")
-                .setContentText(modeLabel + " · 正在通过 WiFi 传输到 " + target)
+                .setContentText(modeLabel + " · 正在通过蓝牙传输到 " + target)
                 .setContentIntent(openPendingIntent)
                 .setCategory(Notification.CATEGORY_SERVICE)
                 .setOngoing(true)
@@ -122,7 +122,7 @@ public final class PhoneRecordingService extends Service {
                 CHANNEL_ID,
                 "后台录音",
                 NotificationManager.IMPORTANCE_LOW);
-        channel.setDescription("录音期间保持麦克风和 WiFi 传输");
+        channel.setDescription("录音期间保持麦克风和蓝牙传输");
         channel.setShowBadge(false);
         NotificationManager manager = getSystemService(NotificationManager.class);
         if (manager != null) manager.createNotificationChannel(channel);

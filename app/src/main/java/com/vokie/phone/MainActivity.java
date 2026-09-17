@@ -90,6 +90,7 @@ public final class MainActivity extends Activity {
     private Button updateButton;
     private Button sendButton;
     private Button undoButton;
+    private ImageView btBadge;
     private WifiDiscovery discovery;
     private WifiPhoneTransport transport;
     private BlePhoneTransport bleTransport;
@@ -104,7 +105,7 @@ public final class MainActivity extends Activity {
     private final Runnable idleDiscoveryRefreshRunnable = this::refreshIdleDiscovery;
     private final Runnable connectedStatusResetRunnable = this::restoreConnectedStatus;
     private final ImaAdpcmEncoder adpcmEncoder = new ImaAdpcmEncoder();
-    private String transportMode = MODE_TRANSPORT_WIFI;
+    private String transportMode = MODE_TRANSPORT_BLE;
     private VokieDevice selectedDevice;
     private Dialog pairingDialog;
     private AudioRecord audioRecord;
@@ -139,7 +140,9 @@ public final class MainActivity extends Activity {
         credentials = new PhoneCredentialStore(this);
         discovery = new WifiDiscovery(this);
         recordingMode = credentials.getRecordingMode();
-        transportMode = credentials.getTransportMode();
+        // 蓝牙取代 Wi-Fi 成为唯一连接方式：启动固定蓝牙模式，忽略旧存储值。
+        transportMode = MODE_TRANSPORT_BLE;
+        credentials.setTransportMode(MODE_TRANSPORT_BLE);
         registerRecordingActionReceiver();
         buildUi();
         updateManager = new AppUpdateManager(this);
@@ -411,12 +414,24 @@ public final class MainActivity extends Activity {
         brand.addView(brandLogo, brandLogoParams);
         TextView title = text("Vokie", 26, INK, Typeface.BOLD);
         brand.addView(title, new LinearLayout.LayoutParams(-2, -2));
+        // 上标式蓝牙徽标：槽容器垂直居中，徽标贴顶部对齐，形成 Vokieᴮᵀ 效果。
+        FrameLayout badgeSlot = new FrameLayout(this);
+        LinearLayout.LayoutParams slotParams = new LinearLayout.LayoutParams(dp(24), dp(28));
+        slotParams.leftMargin = dp(6);
+        brand.addView(badgeSlot, slotParams);
+        btBadge = new ImageView(this);
+        btBadge.setImageResource(R.drawable.ic_bluetooth);
+        btBadge.setBackground(roundRect(BLUE, dp(7), 0, Color.TRANSPARENT));
+        btBadge.setPadding(dp(4), dp(3), dp(4), dp(3));
+        btBadge.setVisibility(isBleMode() ? View.VISIBLE : View.GONE);
+        badgeSlot.addView(btBadge,
+                new FrameLayout.LayoutParams(dp(18), dp(18), Gravity.TOP | Gravity.START));
         identity.addView(brand, matchWrap());
-        statusText = text("●  等待扫码连接", 14, MUTED, Typeface.BOLD);
+        statusText = text("○  等待电脑连接", 14, MUTED, Typeface.BOLD);
         LinearLayout.LayoutParams statusParams = matchWrap();
         statusParams.topMargin = dp(4);
         identity.addView(statusText, statusParams);
-        deviceText = text("在电脑 Vokie 设置中打开二维码", 14, MUTED, Typeface.NORMAL);
+        deviceText = text("在电脑 Vokie 中选择此手机", 14, MUTED, Typeface.NORMAL);
         deviceText.setSingleLine(true);
         deviceText.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams deviceParams = matchWrap();
@@ -549,7 +564,7 @@ public final class MainActivity extends Activity {
         openParams.rightMargin = dp(6);
         utilityRow.addView(openButton, openParams);
 
-        retryButton = actionButton("扫描二维码", false, android.R.drawable.ic_menu_camera);
+        retryButton = actionButton("开启蓝牙通道", false, android.R.drawable.ic_menu_camera);
         retryButton.setOnClickListener((view) -> {
             if (isBleMode()) {
                 manualDisconnect = false;
@@ -871,6 +886,9 @@ public final class MainActivity extends Activity {
             startDiscovery();
         }
         updateConnectionAction();
+        if (btBadge != null) {
+            btBadge.setVisibility(isBleMode() ? View.VISIBLE : View.GONE);
+        }
     }
 
     private void stopWifiDiscoveryAndTransport() {
@@ -903,10 +921,7 @@ public final class MainActivity extends Activity {
         panel.addView(heading, new LinearLayout.LayoutParams(-1, dp(36)));
 
         List<View> menuRows = new ArrayList<>();
-        menuRows.add(addMenuAction(panel, dialog,
-                android.R.drawable.ic_menu_share,
-                "连接方式", "当前：" + transportModeLabel(),
-                !recording.get(), false, this::showTransportModePicker));
+        // 蓝牙取代 Wi-Fi：连接方式固定为蓝牙，隐藏切换入口。
         menuRows.add(addMenuAction(panel, dialog,
                 android.R.drawable.ic_btn_speak_now,
                 "录音模式", "当前：" + recordingModeLabel(),
@@ -1232,13 +1247,7 @@ public final class MainActivity extends Activity {
     }
 
     private String[] requiredPermissions() {
-        if (Build.VERSION.SDK_INT >= 33) {
-            if (isHarmonyAndroidCompatibilityLayer()) {
-                return new String[]{Manifest.permission.RECORD_AUDIO};
-            }
-            return new String[]{Manifest.permission.RECORD_AUDIO,
-                    Manifest.permission.NEARBY_WIFI_DEVICES};
-        }
+        // 蓝牙取代 Wi-Fi：只申请麦克风权限，不再请求附近设备（Wi-Fi 发现）权限。
         return new String[]{Manifest.permission.RECORD_AUDIO};
     }
 
@@ -1290,7 +1299,7 @@ public final class MainActivity extends Activity {
             if (hasBlePermissions()) startBleChannel();
             else showStatus("需要蓝牙权限开启通道", false, "请在系统设置中允许");
         }
-        else showStatus("需要麦克风和附近设备权限", false, "请在系统设置中允许");
+        else showStatus("需要麦克风权限", false, "请在系统设置中允许");
     }
 
     private void startRecording() {
@@ -1496,7 +1505,7 @@ public final class MainActivity extends Activity {
         statusText.setText((connected ? "●  " : "○  ") + value);
         statusText.setTextColor(connected ? GREEN : MUTED);
         deviceText.setText(pcName == null || pcName.isEmpty() ?
-                "在电脑 Vokie 设置中打开二维码" : pcName);
+                "在电脑 Vokie 中选择此手机" : pcName);
     }
 
     private void showTransientConnectedStatus(String value) {

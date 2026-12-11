@@ -83,10 +83,11 @@ the QR code from Vokie Phone, and keep both devices on the same LAN. While
 the phone confirms pairing, the UI also shows the six-digit verification code
 from `extensions.pairing` so it can be compared with the phone's code.
 
-The current standard Plugin API has no pairing-approval callback, so first pairing
-is automatically approved after the user scans this Plugin's QR code. Set
-`VOKIE_PHONE_REQUIRE_APPROVAL=1` to reject new devices when an external approval
-extension is available. Trusted devices use the same v2 token proof as the native
+New devices are rejected with `pairing_approval_required` by default so LAN
+clients cannot be auto-trusted without explicit confirmation. Set
+`VOKIE_PHONE_AUTO_APPROVE=1` only when explicitly opting into automatic
+approval in environments without a Host approval callback (`VOKIE_PHONE_REQUIRE_APPROVAL=1`
+always forces rejection). Trusted devices use the same v2 token proof as the native
 Phone Wi-Fi service.
 
 The pairing store is written to `VOKIE_PHONE_DATA_DIR`, or to `data/` beside the

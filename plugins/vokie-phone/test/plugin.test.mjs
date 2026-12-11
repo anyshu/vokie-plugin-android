@@ -243,7 +243,7 @@ async function withWorkerHarness(runOrOptions, maybeRun) {
       VOKIE_PLUGIN_TOKEN: 'test-token',
       VOKIE_PHONE_DATA_DIR: path.join(dir, 'data'),
       VOKIE_PHONE_DNS_SD: dnsSdStub,
-      VOKIE_PHONE_REQUIRE_APPROVAL: '',
+      VOKIE_PHONE_AUTO_APPROVE: '1',
       VOKIE_PHONE_LISTEN_HOST: '127.0.0.1',
       ...options.env
     },
@@ -390,11 +390,70 @@ test('Phone invite excludes non-LAN virtual IPv4 addresses', async () => {
   assert.doesNotMatch(source, /198\.18/);
 });
 
-test('First pairing is usable without an unavailable Host approval callback', async () => {
+test('First pairing requires explicit opt-in instead of auto-trusting LAN clients by default', async () => {
   const source = await readFile(new URL('worker/phone-server.mjs', packageDir), 'utf8');
-  assert.match(source, /VOKIE_PHONE_REQUIRE_APPROVAL === '1'/);
+  assert.match(source, /VOKIE_PHONE_AUTO_APPROVE === '1'/);
+  assert.match(source, /if \(!autoApprove\) return this\.reject\(client, 'pairing_approval_required'\)/);
   assert.match(source, /deviceToken\(client\.secret/);
 });
+
+test(
+  'First pairing rejects unapproved LAN client unless VOKIE_PHONE_AUTO_APPROVE=1',
+  { skip: process.platform === 'win32' },
+  async () => {
+    await withWorkerHarness({ env: { VOKIE_PHONE_AUTO_APPROVE: '' } }, async ({ host, dir }) => {
+      await completeHostHandshake(host);
+      host.sendJson({ type: 'start' });
+      await host.waitFor((message) => message.type === 'ready', 'ready');
+
+      const readyState = await host.waitFor(
+        (message) =>
+          message.type === 'state' &&
+          message.state === 'ready' &&
+          /listening on \d+/.test(message.message ?? ''),
+        'listening state'
+      );
+      const phonePort = Number(/listening on (\d+)/.exec(readyState.message)[1]);
+      const store = JSON.parse(
+        await readFile(path.join(dir, 'data', 'phone-pairings.json'), 'utf8')
+      );
+      const instanceId = store.instanceId;
+
+      const phone = await FakePhone.connect(phonePort);
+      const keys = pairingCrypto.createKeys();
+      const deviceId = 'unapproved-phone';
+      phone.send({
+        v: 2,
+        type: 'hello',
+        deviceId,
+        deviceName: 'Unapproved Phone',
+        platform: 'android',
+        hasCredential: false,
+        targetInstanceId: instanceId,
+        clientPublicKey: keys.publicKey
+      });
+      const serverHello = await phone.waitFor(
+        (message) => message.type === 'server_hello',
+        'server_hello'
+      );
+      const secret = pairingCrypto.secret(
+        keys.privateKey,
+        pairingCrypto.publicKey(serverHello.serverPublicKey)
+      );
+      const ctx = pairingCrypto.context(
+        instanceId,
+        deviceId,
+        serverHello.pairingId,
+        keys.publicKey,
+        serverHello.serverPublicKey
+      );
+      phone.send({ v: 2, type: 'pairing_ready', proof: pairingCrypto.readyProof(secret, ctx) });
+      const authError = await phone.waitFor((message) => message.type === 'auth_error', 'auth_error');
+      assert.equal(authError.reason, 'pairing_approval_required');
+      phone.socket.destroy();
+    });
+  }
+);
 
 test(
   'Worker handshake echoes vokie.plugin.json and acknowledges configuration_changed',

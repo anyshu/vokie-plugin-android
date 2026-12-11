@@ -124,7 +124,8 @@ export class PhoneServer {
     this.pairingClient = client;
     this.extensions.pairing = { deviceName: client.hello.deviceName, pairingCode: code };
     this.emitState('ready', { message: 'waiting for pairing confirmation' });
-    if (process.env.VOKIE_PHONE_REQUIRE_APPROVAL === '1' && process.env.VOKIE_PHONE_AUTO_APPROVE !== '1') return this.reject(client, 'pairing_approval_required');
+    const autoApprove = process.env.VOKIE_PHONE_AUTO_APPROVE === '1' && process.env.VOKIE_PHONE_REQUIRE_APPROVAL !== '1';
+    if (!autoApprove) return this.reject(client, 'pairing_approval_required');
     client.token = crypto.deviceToken(client.secret, client.pairingId, client.ctx);
     this.store.trust(client.hello.deviceId, client.hello.deviceName, client.hello.platform, client.token);
     this.authenticate(client, client.token, 'paired');
